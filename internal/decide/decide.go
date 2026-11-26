@@ -5,6 +5,7 @@ package decide
 import (
 	"context"
 	"fmt"
+	"time"
 
 	"github.com/Rigur-Calypso/seds-hackathon-Rigur/internal/api"
 	"github.com/Rigur-Calypso/seds-hackathon-Rigur/internal/board"
@@ -66,7 +67,13 @@ func New(p *config.Profiles, eval Evaluator) *Engine {
 // Decide never panics and always returns one of the four move strings. The
 // fallback move is computed before any evaluation and survives every failure:
 // parse gaps, deadline, evaluator error, or panic.
-func (e *Engine) Decide(ctx context.Context, gs *api.GameState) (d Decision) {
+func (e *Engine) Decide(ctx context.Context, gs *api.GameState) Decision {
+	return e.DecideFor(ctx, gs, 1)
+}
+
+// DecideFor behaves like Decide, adapting search nodes/engine under concurrent
+// requests on a CPU-constrained host.
+func (e *Engine) DecideFor(ctx context.Context, gs *api.GameState, inflight int) (d Decision) {
 	d.Move = board.Up.String()
 	d.Reason = ReasonNoYou
 	defer func() {
@@ -81,6 +88,26 @@ func (e *Engine) Decide(ctx context.Context, gs *api.GameState) (d Decision) {
 	st := stage.Classify(gs)
 	d.Stage = st
 	p := e.Profiles.Get(st.Profile())
+	if p.ContentionScaleNodes && p.Engine == "v2" {
+		remMs := int64(1 << 30)
+		if dl, ok := ctx.Deadline(); ok {
+			remMs = time.Until(dl).Milliseconds()
+		}
+		if st != stage.Constrictor && ((p.ContentionV1BudgetMs > 0 && remMs <= int64(p.ContentionV1BudgetMs)) ||
+			(p.ContentionV1Inflight > 0 && inflight >= p.ContentionV1Inflight)) {
+			p2 := *p
+			p2.Engine = "v1"
+			p = &p2
+		} else if inflight > 1 && p.SearchNodes > 0 {
+			p2 := *p
+			scaled := p2.SearchNodes / inflight
+			if p2.ContentionMinNodes > 0 && scaled < p2.ContentionMinNodes {
+				scaled = p2.ContentionMinNodes
+			}
+			p2.SearchNodes = scaled
+			p = &p2
+		}
+	}
 	d.Profile = p.Name
 
 	s, ok := board.FromAPI(gs)

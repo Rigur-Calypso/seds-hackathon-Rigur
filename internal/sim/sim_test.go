@@ -241,6 +241,65 @@ func TestFillMatchesVoronoi(t *testing.T) {
 	}
 }
 
+func TestFillBitboardMatchesSlow(t *testing.T) {
+	var f Fill
+	checked := 0
+	bbHits := 0
+	for _, n := range []int{2, 4} {
+		for seed := int64(1); seed <= 600; seed++ {
+			bs := testgen.Position(seed*7919, 11, 11, n, int(seed%80), board.Rules{Name: "standard", HazardDamage: 14})
+			gSlow := NewGame(bs, ShrinkKeep)
+			gSlow.bbOK = false
+			stSlow, ok := New(bs, gSlow)
+			if !ok {
+				continue
+			}
+			gFast := NewGame(bs, ShrinkKeep)
+			stFast, _ := New(bs, gFast)
+
+			// Step a few turns with random safe moves to exercise duplicated tails and low health.
+			for step := 0; step < 5; step++ {
+				if stFast.AliveCount() == 0 {
+					break
+				}
+				for _, cuts := range []bool{false, true} {
+					want := f.Compute(stSlow, 0, cuts)
+					if gotBB, ok := f.computeBitboard(stFast, 0, cuts, 0, 0); ok {
+						bbHits++
+						if gotBB != want {
+							t.Fatalf("n=%d seed=%d step=%d cuts=%v:\n bb   %+v\n slow %+v", n, seed, step, cuts, gotBB, want)
+						}
+					}
+					got := f.Compute(stFast, 0, cuts)
+					if got != want {
+						t.Fatalf("Compute mismatch n=%d seed=%d step=%d cuts=%v:\n fast %+v\n slow %+v", n, seed, step, cuts, got, want)
+					}
+					checked++
+				}
+				var mv Moves
+				var safe [4]board.Dir
+				for j := 0; j < stFast.N; j++ {
+					if !stFast.S[j].Alive {
+						continue
+					}
+					if cnt := stFast.SafeMoves(j, &safe); cnt > 0 {
+						mv[j] = safe[int(seed+int64(step+j))%cnt]
+					} else {
+						mv[j] = stFast.DefaultMove(j)
+					}
+				}
+				var u1, u2 Undo
+				stFast.Make(&mv, &u1)
+				stSlow.Make(&mv, &u2)
+			}
+		}
+	}
+	if bbHits < checked/2 {
+		t.Fatalf("too few bitboard hits: %d / %d", bbHits, checked)
+	}
+	t.Logf("checked %d positions (%d bitboard hits)", checked, bbHits)
+}
+
 // FoodHealth charges storm damage on the way (R6) and equals health minus
 // distance when there is no storm.
 func TestFoodHealth(t *testing.T) {

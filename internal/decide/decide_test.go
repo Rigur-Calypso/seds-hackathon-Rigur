@@ -126,3 +126,37 @@ food 3,3 15,15 9,14`)
 		}
 	}
 }
+
+func TestContentionScaling(t *testing.T) {
+	ps := profiles(t)
+	p := *ps.Get("qualifying")
+	p.Engine = "v2"
+	p.SearchNodes = 5000
+	p.ContentionScaleNodes = true
+	p.ContentionMinNodes = 1200
+	p.ContentionV1Inflight = 4
+	p.ContentionV1BudgetMs = 5
+	ps.Set("qualifying", &p)
+
+	eng := decide.New(ps, search.Evaluate)
+	gs := fixture.MustState("you 100 5,5 5,4 5,3\nsnake a 100 1,1 1,2 1,3\nsnake b 100 9,9 9,8 9,7\nfood 3,3")
+
+	d1 := eng.DecideFor(context.Background(), gs, 1)
+	if d1.Reason != decide.ReasonSearch {
+		t.Fatalf("inflight=1: want search, got %s", d1.Reason)
+	}
+	d2 := eng.DecideFor(context.Background(), gs, 2)
+	if d2.Reason != decide.ReasonSearch || d2.Nodes > 2800 {
+		t.Fatalf("inflight=2: want scaled search <=2800 nodes, got %s nodes=%d", d2.Reason, d2.Nodes)
+	}
+	d4 := eng.DecideFor(context.Background(), gs, 4)
+	if d4.Reason != decide.ReasonEvaluated {
+		t.Fatalf("inflight=4: want v1 tvae fallback, got %s", d4.Reason)
+	}
+	ctxShort, cancel := context.WithTimeout(context.Background(), 4*time.Millisecond)
+	defer cancel()
+	dShort := eng.DecideFor(ctxShort, gs, 1)
+	if dShort.Reason != decide.ReasonEvaluated {
+		t.Fatalf("short budget: want v1 tvae fallback, got %s", dShort.Reason)
+	}
+}

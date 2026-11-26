@@ -43,9 +43,14 @@ type Game struct {
 	Damage      int32
 	layers      [][]uint8    // layers[k]: hazard counts after k more shrinks; [0] is the request (R8: truth)
 	rects       []board.Rect // safe rectangle of each layer
-	shrinkN     int32
-	baseShrinks int32
-	capBody     int32
+	shrinkN      int32
+	baseShrinks  int32
+	capBody      int32
+	bbOK         bool
+	bbShift      uint
+	bbBoard      bb
+	bbNotCol0    bb
+	bbNotColLast bb
 }
 
 // NewGame precomputes neighbours and hazard layers for bs.
@@ -86,6 +91,20 @@ func NewGame(bs *board.State, mode ShrinkMode) *Game {
 				if rk.Empty() {
 					break
 				}
+			}
+		}
+	}
+	if !g.Wrapped && !g.Constrictor && g.Cells > 0 && g.Cells <= 128 && g.W >= 2 && g.W < 64 {
+		g.bbOK = true
+		g.bbShift = uint(g.W)
+		for c := 0; c < g.Cells; c++ {
+			g.bbBoard.set(c)
+			x := c % g.W
+			if x != 0 {
+				g.bbNotCol0.set(c)
+			}
+			if x != g.W-1 {
+				g.bbNotColLast.set(c)
 			}
 		}
 	}

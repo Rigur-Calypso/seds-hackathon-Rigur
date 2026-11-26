@@ -127,6 +127,15 @@ type Params struct {
 	// FoodDeficitScale multiplies the v2 food drive while we are not strictly
 	// the longest snake (1 = unchanged, identical to v1's term).
 	FoodDeficitScale float64 `json:"foodDeficitScale"`
+	// FoodDeficitSlope scales food drive proportionally when strictly shorter:
+	// 1 + FoodDeficitSlope * min(maxOppLen - L, 4).
+	FoodDeficitSlope float64 `json:"foodDeficitSlope"`
+	// LossSurviveFirst: when opponents remain alive at our death (non-draw),
+	// prioritize surviving more turns over simultaneous mutual head-to-head suicide.
+	LossSurviveFirst bool `json:"lossSurviveFirst"`
+	// SearchOrderFix: avoid ordering shorter-opp suicide moves first in minNode
+	// and use cheap static exit/danger tie-breaking on TT misses in maxNode.
+	SearchOrderFix bool `json:"searchOrderFix"`
 	// SpaceFactor: the v2 trapped and sealable-space penalties start when our
 	// reachable (robust) space falls below SpaceFactor × length (1 = v1's term).
 	SpaceFactor float64 `json:"spaceFactor"`
@@ -153,6 +162,14 @@ type Params struct {
 	// opponents on their predicted moves: a move that cannot outlive the others
 	// even then is a self-trap.
 	EndgameAlways bool `json:"endgameAlways"`
+
+	// ContentionScaleNodes scales v2 SearchNodes inversely under concurrent HTTP
+	// requests (inflight > 1) and drops to fast v1 TVAE when inflight or remaining
+	// budget crosses thresholds (keeps throttled 0.1 vCPU hosts from stalling).
+	ContentionScaleNodes bool `json:"contentionScaleNodes"`
+	ContentionMinNodes   int  `json:"contentionMinNodes"`
+	ContentionV1Inflight int  `json:"contentionV1Inflight"`
+	ContentionV1BudgetMs int  `json:"contentionV1BudgetMs"`
 }
 
 // Defaults are the qualifying-style baseline every profile starts from.
@@ -235,6 +252,10 @@ func Defaults() Params {
 		SearchEndgame:           false,
 		EndgameHorizon:          48,
 		EndgameNodes:            30000,
+		ContentionScaleNodes:    false,
+		ContentionMinNodes:      1200,
+		ContentionV1Inflight:    4,
+		ContentionV1BudgetMs:    5,
 	}
 }
 

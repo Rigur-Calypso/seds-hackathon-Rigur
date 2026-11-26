@@ -189,6 +189,62 @@ func TestTooManySnakesUnsupported(t *testing.T) {
 	}
 }
 
+func TestSearchBitboardExact(t *testing.T) {
+	p := params()
+	p.SearchNodes = 500
+	for seed := int64(1); seed <= 250; seed++ {
+		s := testgen.Position(seed*15485863, 11, 11, 4, int(seed%80), board.Rules{Name: "standard", HazardDamage: 14})
+		if !s.Snakes[0].Alive() {
+			continue
+		}
+		g1 := sim.NewGame(s, sim.ShrinkPessimistic)
+		st1, ok := sim.New(s, g1)
+		if !ok {
+			continue
+		}
+		g2 := sim.NewGame(s, sim.ShrinkPessimistic)
+		st2, _ := sim.New(s, g2)
+		for step := 0; step < 12; step++ {
+			if !st1.S[0].Alive || st1.AliveCount() < 2 {
+				break
+			}
+			var rbuf [4]board.Dir
+			n := st1.SafeMoves(0, &rbuf)
+			if n == 0 {
+				break
+			}
+			root := rbuf[:n]
+			se1 := new(Searcher)
+			se1.reset(context.Background(), p, g1, st1)
+			r1, err1 := se1.run(root)
+
+			se2 := new(Searcher)
+			se2.fill.NoBitboard = true
+			se2.reset(context.Background(), p, g2, st2)
+			r2, err2 := se2.run(root)
+
+			if (err1 != nil) != (err2 != nil) || r1.Move != r2.Move || r1.Depth != r2.Depth || r1.Nodes != r2.Nodes {
+				t.Fatalf("seed %d step %d turn %d mismatch:\n bb   %+v err=%v\n slow %+v err=%v\n%v",
+					seed, step, st1.Turn, r1, err1, r2, err2, st1.ToBoard(board.Rules{Name: "standard"}))
+			}
+			var mv sim.Moves
+			mv[0] = r1.Move
+			for j := 1; j < st1.N; j++ {
+				if st1.S[j].Alive {
+					if c := st1.SafeMoves(j, &rbuf); c > 0 {
+						mv[j] = rbuf[int(seed+int64(step+j))%c]
+					} else {
+						mv[j] = st1.DefaultMove(j)
+					}
+				}
+			}
+			var u1, u2 sim.Undo
+			st1.Make(&mv, &u1)
+			st2.Make(&mv, &u2)
+		}
+	}
+}
+
 func itoa(i int) string {
 	if i < 10 {
 		return string(rune('0' + i))

@@ -138,7 +138,7 @@ func (s *Server) handleMove(w http.ResponseWriter, r *http.Request) {
 	budget := Budget(gs.Game.Timeout, p, n, g.OverheadMs())
 
 	ctx, cancel := context.WithTimeout(r.Context(), budget)
-	d := s.eng.Decide(ctx, gs)
+	d := s.eng.DecideFor(ctx, gs, n)
 	cancel()
 
 	elapsed := time.Since(start)

@@ -32,6 +32,13 @@ func (se *Searcher) lossValue(ply int) float64 {
 		}
 		frac = float64(killed) / float64(se.rootOpp)
 	}
+	if se.p.LossSurviveFirst && se.st.AliveCount() > 0 {
+		v := loseBase + 0.02*float64(ply) + 0.01*frac
+		if v > -1.6 {
+			v = -1.6
+		}
+		return v
+	}
 	return loseBase + 0.6*frac + se.p.PlyStep*float64(ply)
 }
 
@@ -154,6 +161,9 @@ func (se *Searcher) heuristic(v *sim.Result) float64 {
 			// a longer opponent can shadow us indefinitely. Growth must outweigh
 			// the noise of a deep paranoid search, which v1's one-ply choice never had.
 			want *= p.FoodDeficitScale
+			if p.FoodDeficitSlope != 0 && L < maxOppLen {
+				want *= 1 + p.FoodDeficitSlope*math.Min(float64(maxOppLen-L), 4)
+			}
 		}
 		switch {
 		case me.Len > se.rootLen:

@@ -883,3 +883,25 @@ joint weight tuning rather than single-weight tweaks.
 - `CanReachTail [MaxSnakes]bool` in `sim.Result`: checks whether the BFS reaches the snake's own vacating tail.
 - Penalizes entering dead-end pockets where $reach < 2.0 \times L$ and the tail cannot be reached.
 - In 100-game duels: self-collision deaths dropped 39 → 36, games survived increased 49 → 50. All options default off.
+
+### 11.13 Bitboard Temporal Flood Fill & `searchNodes=5000` Promotion
+
+**Bitboard flood fill (`internal/sim/fill_bb.go`):**
+- Replaced the per-cell queue BFS on standard non-hazard, non-wrapped boards with ≤ 128 cells (11×11 = 121) with an exact 128-bit (`bb{lo, hi uint64}`) bitboard temporal flood fill (`computeBitboard`), precomputing board masks and shift constants in `NewGame` (`sim.go`).
+- Separated clean (`frClean`) and fed (`frFed`) frontiers so food-induced tail delays are tracked bit-for-bit identically to the queue BFS (including the clean+food collision onto an own-body cell edge case).
+- Verified exact parity: `TestFillBitboardMatchesSlow` (11,354 positions, 11,114 bitboard hits, 0 mismatches) and `TestSearchBitboardExact` (250 seeds × 12 steps).
+- Performance: `BenchmarkFill4` 2,374 → 957 ns (2.5×); `BenchmarkFill4NoCuts` 1,669 → 353 ns (4.7×); `BenchmarkSearch4Snakes` 19.3 → 7.68 ms (2.5×), and 4.46 ms with adaptive articulation skipping (`4.3×`).
+
+**Shipped config updates (`searchNodes=5000`, `robustSkipScale=2.0`, `robustMinExits=2`):**
+- With bitboard fill headroom, `searchNodes=5000` + `robustSkipScale=2.0` + `robustMinExits=2` passed the strict 200-game duel promotion gate (+0.46 pts, p = 0.019, 95% CI [+0.08, +0.83]) while staying within latency budget (full zoo 100-game floor check: 9.76 mean pts, 96% win rate, 0 timeouts, p50 = 5.00 ms, p95 = 11.58 ms; 4-snake royale vs v1 100 games: 8.82 mean pts, 72% win rate, 0 timeouts).
+- Updated all four shipped profiles (`config/qualifying.json`, `config/duel.json`, `config/royale.json`, `config/constrictor.json`).
+
+### 11.14 Contention-Aware Node Scaling (`DecideFor`)
+
+**Problem:** Under 4 concurrent `/move` requests on throttled 0.1 vCPU hosts (Render), CPU contention shrinks per-request budgets and stalls v2 search.
+**Fix:**
+- Added `Engine.DecideFor(ctx, gs, inflight)` (`internal/decide/decide.go`) and wired it to `s.inflight` in `handleMove` (`internal/server/server.go`).
+- Added `ContentionScaleNodes`, `ContentionMinNodes` (1200), `ContentionV1Inflight` (4), and `ContentionV1BudgetMs` (5) to `config.Params`, enabled on `qualifying.json` and `duel.json`.
+- When `ContentionScaleNodes` is true and `inflight > 1`, `SearchNodes` scales inversely (`SearchNodes / inflight`, floored at `ContentionMinNodes`), and falls back to fast v1 TVAE when `inflight >= ContentionV1Inflight` or remaining deadline `<= ContentionV1BudgetMs`.
+- Verified with `TestContentionScaling` (`internal/decide/decide_test.go`).
+

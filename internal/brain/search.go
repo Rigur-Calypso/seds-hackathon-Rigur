@@ -199,7 +199,7 @@ func (se *Searcher) tick() bool {
 	if se.maxNodes > 0 && se.nodes > se.maxNodes {
 		se.stop = true
 	}
-	if se.nodes&127 == 0 && se.ctx.Err() != nil {
+	if se.nodes&31 == 0 && se.ctx.Err() != nil {
 		se.stop = true
 	}
 	return se.stop
@@ -244,11 +244,35 @@ func (se *Searcher) maxNode(depth, ply, ext int, alpha, beta float64) float64 {
 		moves[0], n = se.doomed(0), 1
 	}
 	hist := &se.hist[st.S[0].Head()]
+	var stat [4]int
+	if se.p.SearchOrderFix && ttMove == board.Dir(255) {
+		head := st.S[0].Head()
+		g := se.g
+		for a := 0; a < n; a++ {
+			c := g.Nbr[head][moves[a]]
+			sc := 0
+			for dd := 0; dd < 4; dd++ {
+				if q := g.Nbr[c][dd]; q >= 0 && q != head && !st.BlockedNext(q) {
+					sc += 4
+				}
+			}
+			for j := 1; j < st.N; j++ {
+				o := &st.S[j]
+				if o.Alive && o.Len >= st.S[0].Len && g.Dist(c, o.Head()) == 1 {
+					sc -= 16
+				}
+			}
+			if st.Food(c) {
+				sc += 2
+			}
+			stat[moves[a]] = sc
+		}
+	}
 	for a := 0; a < n; a++ {
 		best := a
 		for b := a + 1; b < n; b++ {
 			x, y := moves[b], moves[best]
-			if x == ttMove || (y != ttMove && hist[x] > hist[y]) {
+			if x == ttMove || (y != ttMove && (hist[x] > hist[y] || (hist[x] == hist[y] && stat[x] > stat[y]))) {
 				best = b
 			}
 		}
@@ -341,11 +365,16 @@ func (se *Searcher) minNode(m board.Dir, depth, ply, ext int, alpha, beta float6
 			}
 		}
 		cnt[k] = c
+		shorter := st.S[j].Len < st.S[0].Len
 		key := func(d board.Dir) int {
 			if se.killerOK[ply] && se.killer[ply][j] == d {
 				return -1
 			}
-			return g.Dist(g.Nbr[head][d], target)
+			nxt := g.Nbr[head][d]
+			if se.p.SearchOrderFix && shorter && nxt == target {
+				return 99
+			}
+			return g.Dist(nxt, target)
 		}
 		for a := 0; a < c; a++ {
 			best := a

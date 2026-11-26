@@ -50,6 +50,8 @@ type Fill struct {
 	disc, low, sub, sep, parent []int32
 	stack                       []frame
 	visited                     []int32
+	bbBuckets                   [130]bb
+	NoBitboard                  bool
 }
 
 func fit32(s []int32, n int) []int32 {
@@ -91,11 +93,16 @@ func (f *Fill) Compute(st *State, focus int, cuts bool) Result {
 // ComputeThreshold is Compute where articulation-point analysis is conditionally
 // skipped if robustScale > 0, reach >= robustScale * length, and SafeExits >= minExits.
 func (f *Fill) ComputeThreshold(st *State, focus int, cuts bool, robustScale float64, minExits int) Result {
+	g := st.G
+	if !f.NoBitboard && g.bbOK && len(g.Hazards(st.Turn)) == 0 {
+		if r, ok := f.computeBitboard(st, focus, cuts, robustScale, minExits); ok {
+			return r
+		}
+	}
 	var r Result
 	for i := range r.FoodDist {
 		r.FoodDist[i], r.FoodHealth[i] = -1, -1
 	}
-	g := st.G
 	n := g.Cells
 	f.reset(n)
 	ns := st.N

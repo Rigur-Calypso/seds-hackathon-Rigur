@@ -8,5 +8,11 @@
   "duelEnabled": true,
   "duelMaxDepth": 4,
   "engine": "v2",
-  "searchNodes": 2500
+  "searchNodes": 5000,
+  "robustSkipScale": 2.0,
+  "robustMinExits": 2,
+  "contentionScaleNodes": true,
+  "contentionMinNodes": 1200,
+  "contentionV1Inflight": 4,
+  "contentionV1BudgetMs": 5
 }
