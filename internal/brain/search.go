@@ -153,8 +153,16 @@ func (se *Searcher) run(root []board.Dir) (Result, error) {
 	for depth := 1; depth <= maxDepth; depth++ {
 		scores := make([]RootScore, 0, len(order))
 		alpha := math.Inf(-1)
-		for _, m := range order {
-			v := se.minNode(m, depth, 0, p.SearchExtensions, alpha, math.Inf(1))
+		for k, m := range order {
+			var v float64
+			if k == 0 || !p.SearchRootPVS || !p.SearchPVS {
+				v = se.minNode(m, depth, 0, p.SearchExtensions, alpha, math.Inf(1))
+			} else {
+				v = se.minNode(m, depth, 0, p.SearchExtensions, alpha, alpha+pvsEps)
+				if !se.stop && v > alpha {
+					v = se.minNode(m, depth, 0, p.SearchExtensions, alpha, math.Inf(1))
+				}
+			}
 			if se.stop {
 				break
 			}

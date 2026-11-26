@@ -905,3 +905,21 @@ joint weight tuning rather than single-weight tweaks.
 - When `ContentionScaleNodes` is true and `inflight > 1`, `SearchNodes` scales inversely (`SearchNodes / inflight`, floored at `ContentionMinNodes`), and falls back to fast v1 TVAE when `inflight >= ContentionV1Inflight` or remaining deadline `<= ContentionV1BudgetMs`.
 - Verified with `TestContentionScaling` (`internal/decide/decide_test.go`).
 
+### 11.15 Constrictor Parity-Bounded Reachability & Root PVS
+
+**Constrictor Parity (`constrictorParity`, `sim.Result.ParityCap`):**
+- In Constrictor (`R9`), bodies never vacate, so the bipartite checkerboard parity `(x+y)&1` of reachable cells imposes an exact upper bound on survival steps (`2*opp` if `opp <= same`, else `2*same + 1`).
+- Computed `ParityCap` in `Fill.ComputeThreshold` (`internal/sim/fill.go`), verified with `TestParityCap`, and applied in `brain.Searcher.heuristic` (`internal/brain/eval.go`) when `g.Constrictor && p.ConstrictorParity && st.N == 2` (gated to 2-snake duels after 4-snake testing showed contested-space parity caused premature panic).
+- 2-snake constrictor vs `v2` (200 paired games): **+0.70 mean pts** (8.01 → 8.71), **+19.0% win rate** (35.5% → 54.5%), $p = 5.76 \times 10^{-9}$, 95% CI `[+0.48, +0.92]` — **PASS**. Enabled on `config/constrictor.json`.
+
+**Root PVS (`searchRootPVS`):**
+- `Searcher.run` (`internal/brain/search.go`) now tests non-PV root moves (`k > 0`) with a null window `(alpha, alpha+pvsEps)` first when `SearchRootPVS && SearchPVS`, re-searching only on fail-high.
+- 2-snake standard duel (200 paired games): exact move parity ($\Delta$ pts = 0.000) with **−44% p95 latency** (29.12 → 16.24 ms), **−51% p99 latency** (41.98 → 20.58 ms), and **−22% wall time** (149.8 → 116.4 s). Enabled on all four shipped configs.
+
+**Other candidates tested (200 paired games each, left off):**
+- `searchEndgame` in constrictor: 0.000 diff ($p=1.0$).
+- `lossSurviveFirst` in standard duel: 0.000 diff ($p=1.0$).
+- `searchOrderFix` in standard duel: +0.06 pts ($p=0.774$).
+- `wTailUnreachable=1.0` in standard duel: 0.000 diff ($p=1.0$).
+
+

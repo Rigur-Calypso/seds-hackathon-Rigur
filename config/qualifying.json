@@ -14,5 +14,6 @@
   "contentionScaleNodes": true,
   "contentionMinNodes": 1200,
   "contentionV1Inflight": 4,
-  "contentionV1BudgetMs": 5
+  "contentionV1BudgetMs": 5,
+  "searchRootPVS": true
 }

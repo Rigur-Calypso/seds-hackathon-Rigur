@@ -64,9 +64,16 @@ func (se *Searcher) heuristic(v *sim.Result) float64 {
 		free = 1
 	}
 	span := float64(g.W + g.H)
+	parityActive := g.Constrictor && p.ConstrictorParity && st.N == 2
 	area := func(j int) float64 {
 		a := float64(v.Attack[j])
-		return (float64(v.Guaranteed[j]) + p.AttackCellWeight*a + p.ContestedWeight*(float64(v.Contested[j])-a)) / free
+		raw := float64(v.Guaranteed[j]) + p.AttackCellWeight*a + p.ContestedWeight*(float64(v.Contested[j])-a)
+		if parityActive {
+			if rj := v.Reach(j); rj > 0 && v.ParityCap[j] < rj {
+				raw *= float64(v.ParityCap[j]) / float64(rj)
+			}
+		}
+		return raw / free
 	}
 
 	h := 0.0
@@ -85,7 +92,11 @@ func (se *Searcher) heuristic(v *sim.Result) float64 {
 		if int(o.Len) > maxOppLen {
 			maxOppLen = int(o.Len)
 		}
-		if v.Trapped[j] {
+		trapped := v.Trapped[j]
+		if parityActive && v.ParityCap[j] < int(o.Len) {
+			trapped = true
+		}
+		if trapped {
 			h += p.WOppTrapped
 		}
 	}
@@ -97,6 +108,9 @@ func (se *Searcher) heuristic(v *sim.Result) float64 {
 	// smoothly; 1 is v1's term.
 	need := float64(L) * p.SpaceFactor
 	reach := float64(v.Reach(0))
+	if parityActive {
+		reach = float64(v.ParityCap[0])
+	}
 	if p.SpaceSafe {
 		// Only room we hold: cells we reach strictly first, plus ties we win by
 		// being strictly longer (R2). A shorter snake with "enough" contested room
@@ -106,8 +120,13 @@ func (se *Searcher) heuristic(v *sim.Result) float64 {
 	if reach < need {
 		h -= p.WTrapped * (1 - reach/need)
 	}
-	if rb := float64(v.Robust); p.WRobust != 0 && rb < need {
-		h -= p.WRobust * (1 - rb/need)
+	if rb := float64(v.Robust); p.WRobust != 0 {
+		if parityActive && reach < rb {
+			rb = reach
+		}
+		if rb < need {
+			h -= p.WRobust * (1 - rb/need)
+		}
 	}
 	// Room that is not our own body waiting to free: a coil survives only by
 	// following its tail exactly, which one opponent or one meal breaks.

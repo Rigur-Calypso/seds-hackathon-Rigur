@@ -234,10 +234,33 @@ func TestFillMatchesVoronoi(t *testing.T) {
 			w.FoodHealth = got.FoodHealth   // v2-only field, tested in TestFoodHealth
 			w.OwnReleased = got.OwnReleased // v2-only field, tested in TestOwnReleased
 			w.CanReachTail = got.CanReachTail // v2-only field, tested in TestCanReachTail
+			w.ParityCap = got.ParityCap       // v2-only field, tested in TestParityCap
 			if got != w {
 				t.Fatalf("%s seed %d:\n sim     %+v\n voronoi %+v", v.name, seed, got, w)
 			}
 		}
+	}
+}
+
+func TestParityCap(t *testing.T) {
+	// 5x5 constrictor: snake 0 head at (2,1) [p1], body walls off an
+	// imbalanced pocket {(2,0)[p0], (3,0)[p1], (4,0)[p0], (3,1)[p0]}:
+	// Reach = 4, opp = 3, same = 1 -> ParityCap = 2*1 + 1 = 3.
+	bs, ok := board.FromAPI(fixture.MustState(`rules constrictor
+size 5 5
+you 100 2,1 1,1 1,0 0,0 0,1 0,2 1,2 2,2 3,2 4,2 4,1
+snake a 100 4,4 4,3`))
+	if !ok {
+		t.Fatal("FromAPI failed")
+	}
+	st, ok := New(bs, NewGame(bs, ShrinkKeep))
+	if !ok {
+		t.Fatal("New failed")
+	}
+	var f Fill
+	res := f.Compute(st, 0, false)
+	if res.Reach(0) != 4 || res.ParityCap[0] != 3 {
+		t.Fatalf("got Reach=%d ParityCap=%d, want 4, 3", res.Reach(0), res.ParityCap[0])
 	}
 }
 

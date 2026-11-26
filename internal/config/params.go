@@ -170,6 +170,13 @@ type Params struct {
 	ContentionMinNodes   int  `json:"contentionMinNodes"`
 	ContentionV1Inflight int  `json:"contentionV1Inflight"`
 	ContentionV1BudgetMs int  `json:"contentionV1BudgetMs"`
+
+	// ConstrictorParity bounds constrictor reachability and territory by
+	// checkerboard (bipartite) color parity, since bodies never vacate (R9).
+	ConstrictorParity bool `json:"constrictorParity"`
+	// SearchRootPVS uses principal-variation null-window search at the root
+	// for non-PV moves (k > 0) when SearchPVS is also enabled.
+	SearchRootPVS bool `json:"searchRootPVS"`
 }
 
 // Defaults are the qualifying-style baseline every profile starts from.

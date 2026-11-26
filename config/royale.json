@@ -16,5 +16,6 @@
   "engine": "v2",
   "searchNodes": 5000,
   "robustSkipScale": 2.0,
-  "robustMinExits": 2
+  "robustMinExits": 2,
+  "searchRootPVS": true
 }

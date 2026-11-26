@@ -24,7 +24,8 @@ type Result struct {
 	ExitsUncontested [MaxSnakes]int
 	Trapped          [MaxSnakes]bool
 	CanReachTail     [MaxSnakes]bool
-	Robust           int // focus only: reach minus the largest sealable pocket
+	ParityCap        [MaxSnakes]int // max steps in constrictor bounded by checkerboard parity
+	Robust           int            // focus only: reach minus the largest sealable pocket
 	CutCells         int
 }
 
@@ -222,10 +223,22 @@ func (f *Fill) ComputeThreshold(st *State, focus int, cuts bool, robustScale flo
 		}
 	}
 
+	var parity0, parity1 [MaxSnakes]int
 	for c := 0; c < n; c++ {
 		m := f.mask[c]
 		if m == 0 || f.dist[c] == 0 {
 			continue
+		}
+		if g.Constrictor {
+			cp := (c%g.W + c/g.W) & 1
+			for mm := m; mm != 0; mm &= mm - 1 {
+				j := bits.TrailingZeros8(mm)
+				if cp == 0 {
+					parity0[j]++
+				} else {
+					parity1[j]++
+				}
+			}
 		}
 		if b := f.bodyOf[c]; b >= 0 && m&(1<<uint(b)) != 0 {
 			r.OwnReleased[b]++
@@ -285,6 +298,19 @@ func (f *Fill) ComputeThreshold(st *State, focus int, cuts bool, robustScale flo
 		}
 		r.Trapped[j] = r.Reach(j) < int(lens[j])
 		r.CanReachTail[j] = (f.mask[sn.Tail()] & bit) != 0
+		if g.Constrictor {
+			hd := int(sn.Head())
+			hp := (hd%g.W + hd/g.W) & 1
+			same, opp := parity0[j], parity1[j]
+			if hp == 1 {
+				same, opp = opp, same
+			}
+			if opp <= same {
+				r.ParityCap[j] = 2 * opp
+			} else {
+				r.ParityCap[j] = 2*same + 1
+			}
+		}
 	}
 
 	if cuts && focus >= 0 && focus < ns && st.S[focus].Alive {
